@@ -415,3 +415,12 @@ th.col-removable:hover .col-del-x{opacity:1}
 .mx-chip.no{background:#fde2e6;color:#c4254a}
 .file-grid{display:flex;flex-wrap:wrap;gap:10px}
 @media (max-width:640px){.answer-row,.answer-row.matrix{grid-template-columns:1fr;gap:4px}}
+
+.billing-banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.billing-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.billing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:16px 0}
+.billing-grid label{display:block;font-size:12px;color:#676879;margin-bottom:4px}
+.billing-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.billing-warn{color:#d83a52;font-weight:600;margin:8px 0}
+.btn.danger{color:#d83a52;border-color:#d83a52}
+.card+.card{margin-top:16px}

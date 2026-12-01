@@ -17,7 +17,8 @@ const pages = {
   incidents:['Incident & Hazard Reporting','Open → In Review → Closed'],
   integrations:['Automations','Automated processes running in the background'],
   sil:['SIL & Care Compliance','Orientation, maintenance, first aid and visitor logs'],
-  notifications:['Notifications','Full notification history']
+  notifications:['Notifications','Full notification history'],
+  billing:['Billing','Subscription, card and payment history']
 };
 const navIcons = {
   dashboard:'<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>',
@@ -30,10 +31,11 @@ const navIcons = {
   astp:'<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/></svg>',
   incidents:'<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
   sil:'<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>',
+  billing:'<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/></svg>',
   integrations:'<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'
 };
-const CARE_NAV=[['staff','Staff'],['incidents','Incidents'],['sil','SIL & Care']];
-const TRANSPORT_NAV=[['dashboard','Dashboard'],['bookings','Master Bookings'],['checks','Daily Vehicle Checks'],['transfers','Transfer Forms'],['fleet','Fleet'],['stock','Stock'],['astp','ASTP Compliance'],['integrations','Automations']];
+const CARE_NAV=[['staff','Staff'],['incidents','Incidents'],['sil','SIL & Care'],['billing','Billing']];
+const TRANSPORT_NAV=[['dashboard','Dashboard'],['bookings','Master Bookings'],['checks','Daily Vehicle Checks'],['transfers','Transfer Forms'],['fleet','Fleet'],['stock','Stock'],['astp','ASTP Compliance'],['integrations','Automations'],['billing','Billing']];
 const MODE_DEFAULT_PAGE = {care:'sil', transport:'dashboard'};
 const MODE_LABEL = {care:'DMS Care', transport:'DMS Transport'};
 
@@ -44,7 +46,8 @@ const state = {
   feedbackSubs:[], medicationChecks:[], maintenanceRegister:[],
   bookingsShowAll:false, expiryAlertExpanded:false,
   session:null, profile:null, authView:'login', authMessage:'', authError:'', profileMenuOpen:false, pendingProfiles:[],
-  notifications:[], notifDropdownOpen:false, notifHovering:false
+  notifications:[], notifDropdownOpen:false, notifHovering:false,
+  billing:null, billingLoading:false, billingError:''
 };
 const editState = {}; // pageKey -> boolean, tracks per-tab edit mode
 
@@ -92,6 +95,7 @@ async function loadData(){
   state.notificationSettings = ns;
   try{ const {data:sch}=await supabase.from('jotform_form_schemas').select('form_id,questions'); state.formSchemas=Object.fromEntries((sch||[]).map(r=>[r.form_id,r.questions])); }catch{ state.formSchemas={}; }
   state.loading=false; firstLoad=false; state.refreshedAt=Date.now(); render();
+  loadBilling();
   setTimeout(()=>{ if(state.current==='dashboard') render(); }, 5000);
 }
 
@@ -129,7 +133,7 @@ function shell(body){
     <div class="nav-section">${state.appMode==='care'?'Care':'Operations'}</div>
     ${activeNav.map(([id,n])=>`<div class="nav-item ${id===state.current?'active':''}" data-page="${id}">${navIcons[id]}${n}</div>`).join('')}
   </aside><main class="main"><header class="topbar"><span class="topbar-label">${state.appMode==='care'?'🏠':'🚐'} ${MODE_LABEL[state.appMode]}</span><div class="top-actions">${state.session?bellIcon():''}<button class="btn" id="refreshBtn">↻ Refresh</button>${profileMenu()}</div></header>
-  <div class="content"><div class="page-title"><div><h1>${title}</h1><p>${sub}</p></div>${state.current==='bookings'?'<button class="btn primary" id="newBookingBtn">+ New booking</button>':''}</div>
+  <div class="content">${billingBanner()}<div class="page-title"><div><h1>${title}</h1><p>${sub}</p></div>${state.current==='bookings'?'<button class="btn primary" id="newBookingBtn">+ New booking</button>':''}</div>
   ${state.error?`<div class="error-banner">${esc(state.error)}</div>`:''}${state.loading?'<div class="loading-bar">Loading live data…</div>':''}${body}</div></main></div>`;
 }
 
@@ -1338,6 +1342,76 @@ function sortRowsByDate(){
   }
 }
 
+/* ===================== Billing (Stripe) ===================== */
+async function billingCall(body){
+  const token=state.session?.access_token;
+  const res=await fetch('/.netlify/functions/billing',{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${token}`},body:JSON.stringify(body)});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok && !data.error) data.error=`Billing service returned ${res.status}`;
+  return data;
+}
+async function loadBilling(){
+  if(!state.session) return;
+  state.billingLoading=true; state.billingError='';
+  try{
+    const d=await billingCall({action:'status'});
+    state.billing=d; if(d.error) state.billingError=d.error;
+  }catch(e){ state.billingError='Could not reach the billing service: '+e.message; }
+  state.billingLoading=false;
+  render();
+}
+async function billingAction(flow){
+  if(flow==='refresh') return loadBilling();
+  if(flow==='cancel' && !confirm('Open the cancellation page? You will be asked to confirm there. Cancelling stops the service when the current period ends.')) return;
+  try{
+    const d=await billingCall({action:'portal',flow,returnUrl:location.origin+location.pathname});
+    if(d.url) location.href=d.url; else alert('Could not open the billing portal: '+(d.error||'unknown error'));
+  }catch(e){ alert('Could not open the billing portal: '+e.message); }
+}
+const money=(n,c='AUD')=>new Intl.NumberFormat('en-AU',{style:'currency',currency:c}).format(n||0);
+const fmtDT=ms=>ms?new Intl.DateTimeFormat('en-AU',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Australia/Sydney'}).format(new Date(ms)):'—';
+const fmtD=ms=>ms?new Intl.DateTimeFormat('en-AU',{day:'2-digit',month:'short',year:'numeric',timeZone:'Australia/Sydney'}).format(new Date(ms)):'—';
+function billingBanner(){
+  const b=state.billing;
+  if(!b||!b.failing||state.current==='billing') return '';
+  return `<div class="error-banner billing-banner"><strong>Payment failed.</strong> Your subscription payment${b.failingSince?` has been failing since ${fmtD(b.failingSince)}`:' did not go through'}. Update your card to keep working. <button class="btn primary" data-billing="update_card">Update card</button> <button class="btn" data-page="billing">View billing</button></div>`;
+}
+function billingPage(){
+  const b=state.billing;
+  if(state.billingLoading&&!b) return '<div class="card">Loading billing…</div>';
+  if(b&&b.configured===false) return `<div class="card"><h3>Billing isn't connected yet</h3><p>Add <code>STRIPE_SECRET_KEY</code> to the Netlify environment variables and redeploy. Once set, this page shows the subscription, card and payment history, and lets you update the card, switch plan or cancel.</p></div>`;
+  if(!b) return `<div class="card">${state.billingError?`<div class="error-banner">${esc(state.billingError)}</div>`:''}<button class="btn" data-billing="refresh">Retry</button></div>`;
+  const sub=b.subscription;
+  const per=sub?(sub.intervalCount>1?`every ${sub.intervalCount} ${sub.interval}s`:`per ${sub.interval}`):'';
+  const statusLabel=!sub?'No subscription':sub.cancelAtPeriodEnd?'Cancelling':({active:'Active',past_due:'Payment overdue',unpaid:'Unpaid',canceled:'Cancelled',trialing:'Trial',incomplete:'Incomplete'}[sub.status]||sub.status);
+  const statusCls=b.failing?'badge cancelled':sub?.status==='active'&&!sub.cancelAtPeriodEnd?'badge completed':'badge pending';
+  const chip={paid:'completed',failed:'cancelled',blocked:'cancelled',unpaid:'pending',processing:'pending',cancelled:'cancelled'};
+  const label={paid:'Paid',failed:'Failed',blocked:'Blocked',unpaid:'Unpaid',processing:'Processing',cancelled:'Cancelled'};
+  const isWeekly=sub?.interval==='week';
+  return `${state.billingError?`<div class="error-banner">${esc(state.billingError)}</div>`:''}
+  <div class="card billing-summary">
+    <div class="billing-head"><div><h3>Subscription</h3><span class="${statusCls}">${esc(statusLabel)}</span></div>
+      <button class="btn" data-billing="refresh">↻ Refresh billing</button></div>
+    ${sub?`<div class="billing-grid">
+      <div><label>Plan</label><strong>${money(sub.amount,sub.currency)} ${per}</strong></div>
+      <div><label>Card on file</label><strong>${sub.card?`${esc(sub.card.brand)} •••• ${esc(sub.card.last4)} (exp ${String(sub.card.expMonth).padStart(2,'0')}/${sub.card.expYear})`:'—'}</strong></div>
+      <div><label>${sub.cancelAtPeriodEnd?'Ends':'Next payment'}</label><strong>${fmtD(sub.currentPeriodEnd)}</strong></div>
+      <div><label>Last successful payment</label><strong>${b.lastPaid?`${fmtD(b.lastPaid.created)} · ${money(b.lastPaid.amount,b.lastPaid.currency)}`:'—'}</strong></div>
+    </div>`:'<p>No subscription found for this account.</p>'}
+    ${b.failing?`<p class="billing-warn">${b.failedAttempts} payment attempt${b.failedAttempts===1?'':'s'} failed since ${fmtD(b.failingSince)}. Update your card to restore the subscription.</p>`:''}
+    <div class="billing-actions">
+      <button class="btn primary" data-billing="update_card">${b.failing?'Pay / update card':'Add or update card'}</button>
+      ${sub&&isWeekly?'<button class="btn" data-billing="switch_plan">Switch to monthly</button>':sub?'<button class="btn" data-billing="switch_plan">Change plan</button>':''}
+      ${sub&&sub.status!=='canceled'&&!sub.cancelAtPeriodEnd?'<button class="btn danger" data-billing="cancel">Cancel subscription</button>':''}
+      <button class="btn" data-billing="manage">Manage in Stripe</button>
+    </div>
+  </div>
+  <div class="card"><h3>Payment track</h3>
+    <div class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Card</th><th>Detail</th></tr></thead><tbody>
+    ${b.payments.length?b.payments.map(p=>`<tr class="${p.status==='paid'?'row-completed':p.status==='failed'||p.status==='blocked'?'row-cancelled':''}"><td>${fmtDT(p.created)}</td><td>${money(p.amount,p.currency)}</td><td><span class="badge ${chip[p.status]||'pending'}">${label[p.status]||esc(p.status)}</span></td><td>${p.card?`${esc(p.card.brand)} •••• ${esc(p.card.last4)}`:'—'}</td><td>${esc(p.reason||p.description)}</td></tr>`).join(''):'<tr><td colspan="5">No payments yet</td></tr>'}
+    </tbody></table></div></div>`;
+}
+
 function render(){
   // One-time cleanup of any orphaned popped-out fields left behind by a previous
   // buggy build (they'd sit directly under body, outside #app, and never get
@@ -1356,9 +1430,11 @@ function render(){
   else if(state.current==='incidents') body=incidentPage();
   else if(state.current==='sil') body=silPage();
   else if(state.current==='notifications') body=notificationsPage();
+  else if(state.current==='billing') body=billingPage();
   else body=integrations();
   app.innerHTML=shell(body);
-  document.querySelectorAll('[data-page]').forEach(x=>x.onclick=()=>{state.current=x.dataset.page;render()});
+  document.querySelectorAll('[data-page]').forEach(x=>x.onclick=()=>{state.current=x.dataset.page;render();if(state.current==='billing')loadBilling();});
+  document.querySelectorAll('[data-billing]').forEach(x=>x.onclick=()=>billingAction(x.dataset.billing));
   document.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>{
     const m=x.dataset.mode;
     if(m===state.appMode) return;
